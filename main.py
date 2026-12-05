@@ -184,7 +184,7 @@ class Bot:
         # Eligibility fallback: guarantee at least one filled trade in a trendless window.
         if self.led.trades == 0 and not self.led.pending:
             gap = ef / es - 1 if es else 0.0
-            if (self.step_idx >= 200 and gap > 0.001) or (self.step_idx >= 260 and c > o):
+            if steps_left >= 2 and ((self.step_idx >= 200 and gap > 0.001) or (self.step_idx >= 260 and c > o)):
                 if self.led.decide(a, t, "buy", 20):
                     return {"action": "buy", "pct": 20}
 
