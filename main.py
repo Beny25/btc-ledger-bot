@@ -201,7 +201,7 @@ class Bot:
         if self.led.total_exposure() + TRANCHE / 100 > MAX_EXP + 1e-9:
             return HOLD
         if len(self.hist[a]) >= 20:
-            rets = [math.log(self.hist[a][i] / self.hist[a][i - 1]) for i in range(-19, 0)]
+            rets = [math.log(self.hist[a][i] / self.hist[a][i - 1]) for i in range(-19, 0) if self.hist[a][i - 1] > 0]
             mean = sum(rets) / len(rets)
             vol = math.sqrt(sum((r - mean) ** 2 for r in rets) / len(rets))
             if vol > VOL_CAP:
