@@ -149,7 +149,7 @@ class Bot:
         self.hist[a].append(c)
         if len(self.hist[a]) > 300:
             self.hist[a] = self.hist[a][-300:]
-        ef, es = self.ema_f[a], self.ema_s[a]
+        ema_fast, ema_slow = self.ema_f[a], self.ema_s[a]
         held = self.led.pos[a] > 0
         if held:
             if a not in self.entry_px:
@@ -159,21 +159,21 @@ class Bot:
         else:
             self.entry_px.pop(a, None)
             self.peak_px.pop(a, None)
-        dd = 1 - self.led.cur_e / self.led.peak_e if self.led.peak_e > 0 else 0.0
-        if dd > CB_DD and self.step_idx > self.cb_until:
+        drawdown = 1 - self.led.cur_e / self.led.peak_e if self.led.peak_e > 0 else 0.0
+        if drawdown > CB_DD and self.step_idx > self.cb_until:
             self.cb_until = self.step_idx + COOLDOWN * 2
         in_cb = self.step_idx <= self.cb_until
         steps_left = TOTAL_STEPS - 1 - self.step_idx
 
         if held:
             eff_trail = LOCK_TRAIL if self.peak_px[a] > self.entry_px[a] * (1 + LOCK_AT) else TRAIL
-            if (ef < es * (1 + EXIT_GAP) or c < self.peak_px[a] * (1 - eff_trail)
+            if (ema_fast < ema_slow * (1 + EXIT_GAP) or c < self.peak_px[a] * (1 - eff_trail)
                     or c < self.entry_px[a] * (1 - STOP) or in_cb):
                 if self.led.decide(a, t, "sell", 100):
                     self.cool[a] = self.step_idx + COOLDOWN
                     return {"action": "sell", "pct": 100}
                 return HOLD
-            if (ef > es * (1 + MIN_GAP) and c >= self.peak_px[a] and steps_left > ENDGAME
+            if (ema_fast > ema_slow * (1 + MIN_GAP) and c >= self.peak_px[a] and steps_left > ENDGAME
                     and not in_cb
                     and self.led.total_exposure() + SCALE_IN / 100 <= MAX_EXP + 1e-9
                     and self.led.exposure(a) + SCALE_IN / 100 <= MAX_EXP + 1e-9):
@@ -183,7 +183,7 @@ class Bot:
 
         # Eligibility fallback: guarantee at least one filled trade in a trendless window.
         if self.led.trades == 0 and not self.led.pending:
-            gap = ef / es - 1 if es else 0.0
+            gap = ema_fast / ema_slow - 1 if ema_slow else 0.0
             if steps_left >= 2 and ((self.step_idx >= 200 and gap > 0.001) or (self.step_idx >= 260 and c > o)):
                 if self.led.decide(a, t, "buy", 20):
                     return {"action": "buy", "pct": 20}
@@ -194,16 +194,16 @@ class Bot:
             return HOLD
         if len(self.hist[a]) < max(FAST_N * 2, 20):
             return HOLD
-        if ef / es - 1 < MIN_GAP:
+        if ema_fast / ema_slow - 1 < MIN_GAP:
             return HOLD
-        if c > ef * (1 + DIP):
+        if c > ema_fast * (1 + DIP):
             return HOLD
         if self.led.total_exposure() + TRANCHE / 100 > MAX_EXP + 1e-9:
             return HOLD
         if len(self.hist[a]) >= 20:
-            rets = [math.log(self.hist[a][i] / self.hist[a][i - 1]) for i in range(-19, 0) if self.hist[a][i - 1] > 0]
-            mean = sum(rets) / len(rets)
-            vol = math.sqrt(sum((r - mean) ** 2 for r in rets) / len(rets))
+            log_rets = [math.log(self.hist[a][i] / self.hist[a][i - 1]) for i in range(-19, 0) if self.hist[a][i - 1] > 0]
+            mean = sum(log_rets) / len(log_rets)
+            vol = math.sqrt(sum((r - mean) ** 2 for r in log_rets) / len(log_rets))
             if vol > VOL_CAP:
                 return HOLD
         if self.led.decide(a, t, "buy", TRANCHE):
